@@ -1,0 +1,10 @@
+#!/bin/sh
+# ESPHome in Docker, on this directory, with the settings from .env. Example: ./esphome run sip-test.yaml --device /dev/ttyACM0
+cd "$(dirname "$0")" || exit 1
+tty=""
+[ -t 0 ] && tty="-t"
+# /dev as a whole, because the board's USB port comes back as a new device after a reset
+[ -f .env ] || { echo "no .env yet: cp .env.example .env and fill it in" >&2; exit 1; }
+exec docker run --rm -i $tty --env-file .env --privileged -v /dev:/dev -v "$PWD":/config \
+  -u "$(id -u):$(id -g)" --group-add "$(getent group dialout | cut -d: -f3)" \
+  -e HOME=/config/.esphome/home ghcr.io/esphome/esphome:2026.12.2 "$@"

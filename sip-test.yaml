@@ -1,0 +1,161 @@
+# SIP phone test on the rgb-badge controller board (PDB), microphone only.
+# Setup, flashing and how to read the log: README.md
+#
+# Buttons: 1 = call DIAL_TARGET, 2 = answer / hang up / call 0310, 3 = print counters
+
+esphome:
+  name: sip-test
+  min_version: 2026.12.0
+
+esp32:
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+
+wifi:
+  networks:
+    - ssid: !env_var WIFI_SSID
+      password: !env_var WIFI_PASSWORD
+    - ssid: 40C3-legacy  # open network, 2.4 and 5 GHz
+  power_save_mode: NONE  # sleeping between beacons delays voice packets
+
+external_components:
+  # github.com/n-IA-hane/esphome-voip-stack v2026.12.2 with G.711 A-law in place of G.722 (g722_rtp_codec.h)
+  - source: {type: local, path: components}
+    components: [voip_stack]
+
+i2s_audio:
+  - id: mic_bus
+    i2s_bclk_pin: GPIO9
+    i2s_lrclk_pin: GPIO10
+  - id: speaker_bus  # free pins on J6 (5, 6, 8): room for a MAX98357A
+    i2s_bclk_pin: GPIO39
+    i2s_lrclk_pin: GPIO40
+
+microphone:
+  - platform: i2s_audio
+    id: mic
+    i2s_audio_id: mic_bus
+    adc_type: external
+    i2s_din_pin: GPIO14
+    channel: left  # ICS-43434 with LR on GND
+    sample_rate: 16000
+    bits_per_sample: 32bit
+
+# Works with nothing connected. The stack only counts missing and late packets
+# when it has a speaker to play them on.
+speaker:
+  - platform: i2s_audio
+    id: spk
+    i2s_audio_id: speaker_bus
+    dac_type: external
+    i2s_dout_pin: GPIO42
+    channel: mono
+    sample_rate: 16000
+    bits_per_sample: 16bit
+
+voip_stack:
+  id: phone
+  ha_integration: false
+  microphone_source:
+    microphone: mic
+    bits_per_sample: 16
+    channels: [0]
+  speaker: spk
+  audio:
+    codecs:
+      # G.711 A-law, see external_components. The stack itself has no G.711, but Eventphone passes
+      # codecs through: with real G.722 it refused (488) to call a phone that does not know it.
+      - codec: g722
+        tx:
+          - {sample_rate: 16000, frame_ms: 20}
+        rx:
+          - {sample_rate: 16000, frame_ms: 20}
+  calling_timeout: 60s
+  ringing_timeout: 60s
+  registration:
+    max_accounts: 1
+    default_line: eventphone
+    accounts:
+      - account_id: eventphone
+        registrar: !env_var SIP_SERVER
+        username: !env_var SIP_USER
+        password: !env_var SIP_PASSWORD
+  on_registration_state:
+    - logger.log:
+        format: "SIP registration: %s (%d)"
+        args: [state.c_str(), status_code]
+  on_ringing:
+    - logger.log:
+        format: "RINGING: %s, button 2 answers"
+        args: [peer.c_str()]
+  on_in_call:
+    - logger.log: "IN CALL, the microphone is live"
+  on_hangup:
+    - logger.log:
+        format: "HANGUP: %s"
+        args: [reason.c_str()]
+    - voip_stack.dump_diagnostics: phone
+  on_call_failed:
+    - logger.log:
+        level: WARN
+        format: "CALL FAILED: %s"
+        args: [reason.c_str()]
+
+interval:
+  - interval: 10s
+    then:
+      - if:
+          condition: voip_stack.is_in_call
+          then:
+            - logger.log:
+                format: "Wi-Fi %d dBm"
+                args: [wifi::global_wifi_component->wifi_rssi()]
+            - voip_stack.dump_diagnostics: phone
+
+binary_sensor:
+  - platform: gpio
+    id: button_1
+    pin: {number: GPIO0, inverted: true, ignore_strapping_warning: true}
+    filters: [delayed_on: 20ms]
+    on_press:
+      - if:
+          condition: voip_stack.is_idle
+          then:
+            - voip_stack.start_call_on_line:
+                id: phone
+                line: eventphone
+                target: !env_var DIAL_TARGET
+  - platform: gpio
+    id: button_2
+    pin: {number: GPIO47, inverted: true, mode: INPUT_PULLUP}
+    filters: [delayed_on: 20ms]
+    on_press:
+      - if:
+          condition: voip_stack.is_ringing
+          then:
+            - voip_stack.answer_call: phone
+          else:
+            - if:
+                condition: voip_stack.is_active
+                then:
+                  - voip_stack.stop: phone
+                else:
+                  - voip_stack.start_call_on_line:
+                      id: phone
+                      line: eventphone
+                      target: "0310"
+  - platform: gpio
+    id: button_3
+    pin: {number: GPIO48, inverted: true, mode: INPUT_PULLUP}
+    filters: [delayed_on: 20ms]
+    on_press:
+      - voip_stack.dump_diagnostics: phone
