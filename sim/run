@@ -1,0 +1,68 @@
+#!/bin/sh
+# The phone's firmware in QEMU, with its own Asterisk. Needs only Docker.
+#   sim/run build           compile sip-sim.yaml
+#   sim/run test            compile and run all tests, one lab per test file
+#   sim/run test <args>     the same in one lab, args go to pytest (-k busy, -x, ...)
+#   sim/run phone           compile, boot the phone and talk to it
+# Every lab has its own network and server. Logs and audio: sim/out/
+set -eu
+cd "$(dirname "$0")"
+root=$(cd .. && pwd)
+mkdir -p out
+
+build() {
+  docker run --rm --env-file sim.env -v "$root":/config -u "$(id -u):$(id -g)" \
+    -e HOME=/config/.esphome/home ghcr.io/esphome/esphome:2026.12.2 compile sip-sim.yaml
+}
+
+mode=${1:-help}
+[ $# -eq 0 ] || shift
+case $mode in
+  build) build; exit ;;
+  test | phone) ;;
+  *) sed -n '2,7s/^# //p' run >&2; exit 2 ;;
+esac
+
+if [ -z "${SIM_BUILT:-}" ]; then
+  echo "building the firmware, log in sim/out/build.log"
+  build >out/build.log 2>&1 || { tail -n 40 out/build.log; exit 1; }
+  docker compose --progress quiet build
+fi
+export SIM_BUILT=1
+
+if [ "$mode" = test ] && [ $# -eq 0 ]; then
+  pids=
+  for file in tests/test_*.py; do
+    name=$(basename "$file" .py)
+    ./run test -rxX "/tests/$name.py" >"out/$name.log" 2>&1 &
+    pids="$pids $!"
+  done
+  status=0
+  for pid in $pids; do wait "$pid" || status=1; done
+  for file in tests/test_*.py; do
+    echo "=== $file"
+    if [ $status -eq 0 ]; then tail -n 4 "out/$(basename "$file" .py).log"; else cat "out/$(basename "$file" .py).log"; fi
+  done
+  exit $status
+fi
+
+if [ "$mode" = test ]; then
+  tty=-T
+  case "$*" in */tests/*) ;; *) set -- "$@" /tests ;; esac
+  set -- pytest -p no:cacheprovider --tb=short "$@"
+else
+  tty=
+  [ -t 0 ] || tty=-T
+  set -- python3 /tests/lab.py
+fi
+FIRMWARE=$(find "$root/.esphome/build/sip-sim" -name firmware.factory.bin | head -n 1)
+export FIRMWARE
+project=loetfon-sim-$$
+compose() { docker compose --progress quiet -p "$project" "$@"; }
+trap 'compose down -v -t 1' EXIT
+trap 'exit 130' INT TERM
+compose up -d
+status=0
+compose exec $tty lab "$@" || status=$?
+compose exec -T lab tar -C /out --exclude flash.bin --exclude monitor.sock -c . | tar -C out -x
+exit $status

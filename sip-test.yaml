@@ -111,7 +111,8 @@ voip_stack:
         args: [reason.c_str()]
 
 interval:
-  - interval: 10s
+  - id: call_report
+    interval: 10s
     then:
       - if:
           condition: voip_stack.is_in_call
