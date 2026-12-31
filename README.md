@@ -15,7 +15,7 @@ entworfen und geprüft (ERC, DRC), aber noch nie gebaut worden.
 - `sip-test.yaml`: SIP-Testfirmware für die Controller-Platine aus
   [rgb-badge](https://github.com/caesarakalaeii/rgb-badge)
 - `components/voip_stack/`: SIP-Stack v2026.12.2 (MIT), G.722 durch G.711 A-law ersetzt
-- `pcb/`: Platine für das Set
+- `pcb/`: Platine für das Set, in `pcb/mx/` der Prototyp fürs Team
 
 ## SIP-Test
 
@@ -91,7 +91,25 @@ Nach Stufe 1 ist es ein Telefon, das Anrufe annimmt und eine feste Nummer wählt
 - `pcb/board.py`: Platzierung, Beschriftung, Routing
 - `pcb/build.sh`: baut Schaltplan, Platine und `pcb/fab/` neu und prüft ERC und
   DRC. `--keep-board` behält das Routing. Braucht nur Nix mit Flakes.
+  `pcb/build.sh mx` macht dasselbe für den Prototyp mit MX-Tasten.
 - `pcb/fab/`: Gerber, BOM und CPL für JLCPCB, `kit-parts.csv` für die Tüte
+
+### Prototyp mit MX-Tasten
+
+![Prototyp von vorn](pcb/mx/phone-mx.png)
+
+Für das Team gibt es in `pcb/mx/` eine längere Platine (62 x 181 mm) mit
+Stecksockeln für mechanische Tastaturschalter. Schaltung, Pinbelegung und
+bestückte Teile sind dieselben wie beim Set, die Firmware passt also auf beide.
+
+- Je Platine 14 Sockel (Kailh CPG151101S11 oder baugleich), 14 MX-Schalter und
+  14 Tastenkappen in 1u.
+- Die Sockel haben je zwei SMD-Pads auf der Rückseite und werden von Hand
+  gelötet. JLCPCB bestückt nur die Vorderseite.
+- Die gedruckten Ziffern verschwinden unter den Schaltern. Die Kappen brauchen
+  also eine eigene Beschriftung.
+- Der Prototyp testet nicht die Tasten und das Routing der Set-Platine. Vor der
+  großen Bestellung auch von der ein paar Stück bauen.
 
 Vor der ersten Bestellung:
 

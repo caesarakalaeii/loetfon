@@ -1,0 +1,11 @@
+Part,Designator,Step,Qty
+3x AA Conn_01x02,J2,1,1
+SS12D00 SW_SPDT,SW15,1,1
+Speaker 8R Conn_01x02,LS1,1,1
+green LED,D2,1,1
+330 R,"R6,R7",1,2
+red LED,D3,1,1
+100uF C_Polarized,C8,1,1
+hot-swap socket CPG151101S11 + MX switch + 1u keycap,"SW13,SW14",1,2
+hot-swap socket CPG151101S11 + MX switch + 1u keycap,"SW1,SW2,SW3,SW4,SW5,SW6,SW7,SW8,SW9,SW10,SW11,SW12",2,12
+OLED SSD1306 Conn_01x04,J3,3,1

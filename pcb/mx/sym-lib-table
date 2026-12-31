@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "phone") (type "KiCad") (uri "${KIPRJMOD}/../phone.kicad_sym") (options "") (descr "built by build_lib.py"))
+)
