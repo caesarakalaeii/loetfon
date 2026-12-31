@@ -2,6 +2,7 @@
 """
 Write the JLCPCB order files to pcb/fab/: phone-gerbers.zip, phone-bom.csv and
 phone-cpl.csv (assembled parts only), and kit-parts.csv (the loose parts per bag).
+For the MX variant: pcb/mx/fab/, with phone-mx- in front.
 """
 import csv
 import math
@@ -12,7 +13,7 @@ import tempfile
 import design
 from board import PCB, kicad
 
-OUT = pathlib.Path(__file__).resolve().parent / "fab"
+OUT = PCB.parent / "fab"
 LAYERS = "F.Cu,B.Cu,F.Paste,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,Edge.Cuts"
 # JLC draws its own model of a part at the CPL position. Degrees to add, and the offset in mm
 # (footprint coordinates) from KiCad's origin to JLC's. The first four come from rgb-badge
@@ -35,7 +36,7 @@ def main():
         kicad("pcb", "export", "gerbers", "--check-zones", "--subtract-soldermask", "-l", LAYERS, "-o", f"{gerbers}/", PCB)
         kicad("pcb", "export", "drill", "--format", "excellon", "-u", "mm", "--excellon-separate-th", "-o",
               f"{gerbers}/", PCB)
-        shutil.make_archive(str(OUT / "phone-gerbers"), "zip", gerbers)
+        shutil.make_archive(str(OUT / f"{design.NAME}-gerbers"), "zip", gerbers)
         pos = pathlib.Path(tmp, "pos.csv")
         kicad("pcb", "export", "pos", "--format", "csv", "--units", "mm", "--side", "both", "-o", pos, PCB)
         with open(pos, newline="") as f:
@@ -43,7 +44,7 @@ def main():
     assert {r["Ref"] for r in rows} == set(smd), "an assembled part has no position"
     assert all(r["Side"] == "top" for r in rows)
 
-    with open(OUT / "phone-cpl.csv", "w", newline="") as f:
+    with open(OUT / f"{design.NAME}-cpl.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["Designator", "Mid X", "Mid Y", "Layer", "Rotation"])
         for r in rows:
@@ -64,10 +65,11 @@ def main():
             for k, refs in groups.items():
                 w.writerow([*k[:1], ",".join(refs), *k[1:], *([len(refs)] if header[-1] == "Qty" else [])])
 
-    table("phone-bom.csv", ["Comment", "Designator", "Footprint", "LCSC Part #"], smd.values(),
+    table(f"{design.NAME}-bom.csv", ["Comment", "Designator", "Footprint", "LCSC Part #"], smd.values(),
           lambda p: (p.value, p.footprint, p.fields["LCSC"]))
     kit = [p for p in design.PARTS if "Step" in p.fields]
-    kind = {"SW_PUSH_6mm": "tactile switch 6x6 mm THT"}
+    kind = {"SW_PUSH_6mm": "tactile switch 6x6 mm THT",
+            "SW_Hotswap_MX": "hot-swap socket CPG151101S11 + MX switch + 1u keycap"}
     table("kit-parts.csv", ["Part", "Designator", "Step", "Qty"], kit,
           lambda p: (kind.get(p.footprint, f"{p.value} {p.symbol}"), p.fields["Step"]))
     print(f"wrote {OUT}: {len(smd)} assembled parts, {len(kit)} kit parts")

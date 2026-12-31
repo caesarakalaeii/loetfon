@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-Build phone.kicad_pcb from the schematic: placement, silkscreen, routing with
+Build the board from the schematic: placement, silkscreen, routing with
 Freerouting and GND pours. Re-running it replaces the whole board.
 
 Coordinates are mm from the top-left corner, seen from the front. All parts
-sit on the front; the back carries nothing but the kids' solder joints.
+sit on the front; the back carries nothing but the kids' solder joints, or the
+key sockets of the MX variant.
 
 Run: build.sh (sets up KiCad and Freerouting)
 """
@@ -20,16 +21,21 @@ import pcbnew
 from sexpr import find, first, parse
 
 HERE = pathlib.Path(__file__).resolve().parent
-PCB, SCH = HERE / "phone.kicad_pcb", HERE / "phone.kicad_sch"
-W, H, CORNER = 62.0, 135.0, 4.0
+PCB, SCH = (HERE / design.FOLDER / f"{design.NAME}.{ext}" for ext in ("kicad_pcb", "kicad_sch"))
+LONGER = 46.0 if design.MX else 0.0  # MX keys need more room: everything below the keys moves down by this
+W, H, CORNER = 62.0, 135.0 + LONGER, 4.0
 F, B, SILK, BSILK = pcbnew.F_Cu, pcbnew.B_Cu, pcbnew.F_SilkS, pcbnew.B_SilkS
-HOLES = [(4, 66), (58, 66), (4, 131), (58, 131)]  # M3
+HOLES = [(4, 66), (58, 66), (4, 131 + LONGER), (58, 131 + LONGER)]  # M3
 SPEAKER = (46.5, 16.0, 14.0)  # 28 mm speaker, glued on: centre, radius
 
-# keys: centre of the 6 x 6 mm body
-KEY_X, KEY_Y = (13.0, 31.0, 49.0), (81.5, 91.7, 101.9, 112.1)
+# keys: the middle of each. MX keycaps are 18 mm wide and sit at the usual 19.05 mm pitch
+KEY_X, KEY_Y, CALL_Y = (13.0, 31.0, 49.0), (81.5, 91.7, 101.9, 112.1), 71.0
+KEY_ORIGIN, DIGIT = (-3.25, -2.25), (7.2, 0.0, 3.0)  # the footprint's origin, and the printed digit: x, y, height
+if design.MX:
+    KEY_X, KEY_Y, CALL_Y = (11.95, 31.0, 50.05), (98.05, 117.1, 136.15, 155.2), 79.0
+    KEY_ORIGIN, DIGIT = (0.0, 0.0), (0.0, 4.6, 2.0)  # hidden under the switch later, there is no room beside the caps
 KEYS = {f"SW{i + 1}": (KEY_X[i % 3], KEY_Y[i // 3]) for i in range(12)}
-KEYS |= {"SW13": (KEY_X[0], 71.0), "SW14": (KEY_X[2], 71.0)}
+KEYS |= {"SW13": (KEY_X[0], CALL_Y), "SW14": (KEY_X[2], CALL_Y)}
 
 # ref -> (x, y, rotation); KiCad's origins: pin 1 for THT parts, the middle for SMD
 PLACE = {
@@ -44,10 +50,10 @@ PLACE = {
     "J3": (27.19, 39.5, 90),
     "D2": (6.73, 46.0, 0), "R6": (8.0, 51.5, 270), "D3": (52.73, 46.0, 0), "R7": (54.0, 51.5, 270),
     # bottom edge: microphone, USB-C, battery wires, switch
-    "MK1": (15.5, 129.0, 0), "C7": (18.8, 127.7, 90),
-    "J1": (31.0, 131.2, 0), "U4": (31.0, 119.7, 90), "R4": (24.6, 125.0, 90), "R5": (37.2, 123.4, 90),
-    "C6": (27.4, 119.4, 90), "R3": (22.8, 125.0, 90),
-    "J2": (41.0, 126.4, 270), "SW15": (49.0, 128.6, 0),
+    "MK1": (15.5, 129.0 + LONGER, 0), "C7": (18.8, 127.7 + LONGER, 90),
+    "J1": (31.0, 131.2 + LONGER, 0), "U4": (31.0, 119.7 + LONGER, 90), "R4": (24.6, 125.0 + LONGER, 90),
+    "R5": (37.2, 123.4 + LONGER, 90), "C6": (27.4, 119.4 + LONGER, 90), "R3": (22.8, 125.0 + LONGER, 90),
+    "J2": (41.0, 126.4 + LONGER, 270), "SW15": (49.0, 128.6 + LONGER, 0),
 }
 # wired by hand on the front, Freerouting does not find these: (net, width, points, pins done with this)
 PREROUTED = [
@@ -57,9 +63,10 @@ PREROUTED = [
     ("VSYS", 0.5, [(16.6, 32.95), (18.5, 32.95)], ""),
     ("VSYS", 0.5, [(31.8, 31.6), (31.8, 29.6), (48.9, 29.6), (48.9, 34.98), (47.6, 34.98), (46.86, 34.24), (45.48, 34.24)],
      "U3-6 C9-1"),
-    ("VBUS", 0.4, [(31.0, 118.56), (31.0, 117.3), (28.6, 117.3), (28.6, 120.18), (27.4, 120.18)], "U4-5"),
-    ("USB_DN", 0.25, [(30.05, 118.56), (30.05, 120.84)], "U4-6"),
-    ("USB_DP", 0.25, [(31.95, 118.56), (31.95, 120.84)], "U4-4"),
+    *((net, width, [(x, y + LONGER) for x, y in pts], pin) for net, width, pts, pin in (
+        ("VBUS", 0.4, [(31.0, 118.56), (31.0, 117.3), (28.6, 117.3), (28.6, 120.18), (27.4, 120.18)], "U4-5"),
+        ("USB_DN", 0.25, [(30.05, 118.56), (30.05, 120.84)], "U4-6"),
+        ("USB_DP", 0.25, [(31.95, 118.56), (31.95, 120.84)], "U4-4"))),
 ]
 # silkscreen: (text, x, y, height)
 TEXT = [
@@ -67,16 +74,17 @@ TEXT = [
     ("+", 53.4, 32.6, 1.6), ("-", 53.6, 37.0, 1.6),
     ("DISPLAY", 31.0, 50.0, 2.0), ("STUFE 3", 31.0, 54.0, 1.6),
     ("GND VCC SCL SDA", 31.0, 43.0, 1.0),
-    ("STUFE 1", 31.0, 69.0, 1.8), ("STUFE 2", 31.0, 76.2, 1.6),
+    ("STUFE 1", 31.0, CALL_Y - 2, 1.8), ("STUFE 2", 31.0, CALL_Y + 5.2, 1.6),
     ("bereit", 8.0, 41.6, 1.2), ("klingelt", 54.0, 41.6, 1.2),
     ("330", 11.5, 56.5, 1.0), ("330", 50.5, 56.5, 1.0),
     ("ANRUF", 13.0, 65.6, 1.5), ("ENDE", 49.0, 65.6, 1.5),
-    ("MIKRO", 10.6, 126.0, 1.2), ("AN", 45.6, 133.4, 1.3), ("AUS", 52.6, 133.4, 1.3),
-    ("+", 43.8, 126.2, 1.6), ("-", 43.8, 131.4, 1.6), ("3xAA", 41.0, 122.8, 1.2),
+    ("MIKRO", 10.6, 126.0 + LONGER, 1.2), ("AN", 45.6, 133.4 + LONGER, 1.3), ("AUS", 52.6, 133.4 + LONGER, 1.3),
+    ("+", 43.8, 126.2 + LONGER, 1.6), ("-", 43.8, 131.4 + LONGER, 1.6), ("3xAA", 41.0, 122.8 + LONGER, 1.2),
     ("BOOT", 28.0, 11.9, 0.9),
 ]
 BACK_TEXT = [("Hier wird gelötet", 31.0, 48.0, 2.2), ("ab 6 Jahren: Stufe 1", 31.0, 53.0, 1.6),
-             ("je Taste reichen 2 Beine", 31.0, 57.0, 1.4), ("loetfon v1", 31.0, 61.0, 1.2)]
+             ("Sockel hier, Tasten vorn" if design.MX else "je Taste reichen 2 Beine", 31.0, 57.0, 1.4),
+             ("loetfon v1 MX" if design.MX else "loetfon v1", 31.0, 61.0, 1.2)]
 
 
 def mm(v):
@@ -134,7 +142,7 @@ def footprints(board, comps, pads):
             if (ref, pad.GetNumber()) in pads:
                 pad.SetNet(nets[pads[(ref, pad.GetNumber())]])
         board.Add(fp)
-        x, y, rot = (KEYS[ref][0] - 3.25, KEYS[ref][1] - 2.25, 0) if ref in KEYS else PLACE[ref]
+        x, y, rot = (KEYS[ref][0] + KEY_ORIGIN[0], KEYS[ref][1] + KEY_ORIGIN[1], 0) if ref in KEYS else PLACE[ref]
         fp.SetPosition(vec(x, y))
         fp.SetOrientationDegrees(rot)
     for i, (x, y) in enumerate(HOLES, 1):
@@ -187,7 +195,7 @@ def silkscreen(board):
         text(board, s, x, y, size, BSILK)
     for i, k in enumerate("123456789*0#"):
         x, y = KEYS[f"SW{i + 1}"]
-        text(board, k, x + 7.2, y, 3.0)
+        text(board, k, x + DIGIT[0], y + DIGIT[1], DIGIT[2])
     x, y, r = SPEAKER
     c = shape(board, pcbnew.SHAPE_T_CIRCLE, SILK, 0.2)
     c.SetCenter(vec(x, y))
@@ -224,8 +232,8 @@ def preroute(board, nets):
     for net, width, pts, _ in PREROUTED:
         for a, b in zip(pts, pts[1:]):
             track(board, nets[net], width, vec(*a), vec(*b))
-    add_via(board, vec(31.0, 119.75), nets["GND"])  # under U4, for its pin 2
-    track(board, nets["GND"], 0.3, vec(31.0, 119.75), vec(31.0, 120.84))
+    add_via(board, vec(31.0, 119.75 + LONGER), nets["GND"])  # under U4, for its pin 2
+    track(board, nets["GND"], 0.3, vec(31.0, 119.75 + LONGER), vec(31.0, 120.84 + LONGER))
     anchor(board, nets["GND"])
 
 
@@ -247,9 +255,10 @@ def add_via(board, at, net):
 
 
 def anchor(board, net):
-    """A via next to every SMD ground pad. GND is left to the pours, Freerouting never sees it."""
+    """A via next to every SMD ground pad on the front. GND is left to the pours, Freerouting never sees it."""
     for fp in board.GetFootprints():
-        for pad in [p for p in fp.Pads() if p.GetNetname() == "GND" and p.GetAttribute() == pcbnew.PAD_ATTRIB_SMD]:
+        for pad in [p for p in fp.Pads() if p.GetNetname() == "GND" and p.GetAttribute() == pcbnew.PAD_ATTRIB_SMD
+                    and p.IsOnLayer(F)]:
             c, box = pad.GetPosition(), pad.GetBoundingBox()
             rx, ry = pcbnew.ToMM(box.GetWidth()) / 2, pcbnew.ToMM(box.GetHeight()) / 2
             for d in (0.55, 0.8, 1.1, 1.5):

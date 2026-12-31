@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Write the schematic (phone.kicad_sch + one sub-sheet per block) from design.py.
+Write the schematic (phone.kicad_sch, or mx/phone-mx.kicad_sch, + one sub-sheet per block) from design.py.
 
 Every symbol pin gets a short wire stub ending in a power symbol, a global label
 or a no-connect flag. design.py is the source of truth: edit it and re-run, do
@@ -13,6 +13,7 @@ import design
 from sexpr import Sym, dump, find, first, parse
 
 HERE = pathlib.Path(__file__).resolve().parent
+OUT_DIR = HERE / design.FOLDER
 LIB = "phone"
 POWER = {"GND", "+3V3", "VBUS"}  # nets drawn as power symbols
 GRID = 2.54
@@ -105,7 +106,7 @@ class Sheet:
                            ["uuid", uid(self.name, ref)], *props,
                            *[["pin", n, ["uuid", uid(self.name, ref, "pin", n)]]
                              for n in sorted({p[0] for p in pins_of(sym)})],
-                           ["instances", ["project", "phone", ["path", self.path, ["reference", ref], ["unit", 1]]]]])
+                           ["instances", ["project", design.NAME, ["path", self.path, ["reference", ref], ["unit", 1]]]]])
 
     def wire(self, x0, y0, x1, y1):
         self.items.append(["wire", ["pts", ["xy", x0, y0], ["xy", x1, y1]],
@@ -147,7 +148,7 @@ class Sheet:
                 ["title_block", ["title", f"Phone kit: {self.title}"], ["company", "loetfon"]],
                 ["lib_symbols", *[[s[0], f"{LIB}:{s[1]}", *s[2:]] for s in self.used.values()]],
                 *self.items]
-        (HERE / f"{self.name}.kicad_sch").write_text(dump(node) + "\n")
+        (OUT_DIR / f"{self.name}.kicad_sch").write_text(dump(node) + "\n")
 
 
 def is_ic(sym):
@@ -269,10 +270,10 @@ def main():
                      ["uuid", sheet.path.split("/")[-1]],
                      prop("Sheetname", title, x, y - 0.7, justify="left bottom"),
                      prop("Sheetfile", f"{name}.kicad_sch", x, y + 33.6, justify="left top"),
-                     ["instances", ["project", "phone", ["path", f"/{root_uuid}", ["page", str(i + 2)]]]]])
+                     ["instances", ["project", design.NAME, ["path", f"/{root_uuid}", ["page", str(i + 2)]]]]])
     root.append(["sheet_instances", ["path", "/", ["page", "1"]]])
-    (HERE / "phone.kicad_sch").write_text(dump(root) + "\n")
-    print(f"wrote phone.kicad_sch + {len(sheets)} sheets, {len(design.PARTS)} parts")
+    (OUT_DIR / f"{design.NAME}.kicad_sch").write_text(dump(root) + "\n")
+    print(f"wrote {design.NAME}.kicad_sch + {len(sheets)} sheets, {len(design.PARTS)} parts")
 
 
 if __name__ == "__main__":

@@ -67,7 +67,42 @@ def slide_switch():
     return fp
 
 
-CUSTOM_FP = {"SW_Slide_SS12D00": slide_switch}
+def mx_socket():
+    """Kailh CPG151101S11 on the back, for MX switches plugged in from the front; KiCad only has soldered ones.
+    Origin: middle of the switch. Holes as in Kailh's drawing, pads longer to the outside than its 2.55 mm for the iron."""
+    def line(layer, width, *pts):
+        return [["fp_line", ["start", *a], ["end", *b], ["stroke", ["width", width], ["type", Sym("solid")]],
+                 ["layer", layer]] for a, b in zip(pts, pts[1:])]
+
+    def box(layer, width, x0, y0, x1, y1):
+        return line(layer, width, (x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0))
+
+    def hole(x, y, d):
+        return ["pad", "", Sym("np_thru_hole"), Sym("circle"), ["at", x, y], ["size", d, d], ["drill", d],
+                ["layers", "*.Cu", "*.Mask"]]
+
+    def pad(num, x, y):  # zone_connect 1: thermal relief, or the iron could not heat the ground pad
+        return ["pad", num, Sym("smd"), Sym("rect"), ["at", x, y], ["size", 3.2, 2.5],
+                ["layers", "B.Cu", "B.Mask", "B.Paste"], ["zone_connect", 1]]
+
+    def label(name, value, y, layer):
+        return ["property", name, value, ["at", 0, y, 0], ["layer", layer],
+                ["effects", ["font", ["size", 1, 1], ["thickness", 0.15]]]]
+
+    return ["footprint", "SW_Hotswap_MX", ["version", 20241229], ["generator", "phone_build_lib"], ["layer", "F.Cu"],
+            ["descr", "Hot-swap socket Kailh CPG151101S11 on the back for a Cherry MX style switch, 1u"],
+            label("Reference", "REF**", -8.5, "F.SilkS"), label("Value", "SW_Hotswap_MX", 8.5, "F.Fab"),
+            ["attr", Sym("smd")],
+            *box("F.SilkS", 0.12, -7.1, -7.1, 7.1, 7.1), *box("F.Fab", 0.1, -7, -7, 7, 7),
+            *box("F.CrtYd", 0.05, -7.25, -7.25, 7.25, 7.25), *box("B.CrtYd", 0.05, -9.25, -7.1, 8.05, -0.55),
+            # the socket's outline where neither its pads nor the holes are in the way
+            *line("B.SilkS", 0.15, (-6.1, -4.2), (-6.1, -5.4), (-4.6, -6.9), (4.2, -6.9)),
+            *line("B.SilkS", 0.15, (4.2, -2.7), (0.2, -2.7)),
+            hole(0, 0, 4), hole(-5.08, 0, 1.75), hole(5.08, 0, 1.75), hole(-3.81, -2.54, 3.05), hole(2.54, -5.08, 3.05),
+            pad("1", -7.41, -2.54), pad("2", 6.17, -5.08)]
+
+
+CUSTOM_FP = {"SW_Slide_SS12D00": slide_switch, "SW_Hotswap_MX": mx_socket}
 # finger-friendly pads for the hand-soldered parts: footprint prefix -> minimum pad size (x, y) in mm
 BIG_PADS = {"SW_PUSH_6mm": (2.4, 2.4), "SW_Slide": (1.8, 3.0), "LED_D5": (1.9, 3.0), "R_Axial": (2.6, 2.6),
             "PinHeader": (3.0, 1.9), "CP_Radial": (1.8, 3.0), "SolderWire": (3.2, 3.2)}
@@ -122,7 +157,8 @@ def main():
 
     pretty = HERE / "phone.pretty"
     pretty.mkdir(exist_ok=True)
-    fps = {p.fp for p in design.PARTS if p.fp} | {"MountingHole:MountingHole_3.2mm_M3"}  # board-only (board.py)
+    fps = {p.fp for p in design.PARTS if p.fp} | {design.KEY_KIT, design.KEY_MX}  # both variants share the library
+    fps.add("MountingHole:MountingHole_3.2mm_M3")  # board-only (board.py)
     for src in sorted(fps):
         lib, name = src.split(":")
         dst = pretty / f"{name}.kicad_mod"

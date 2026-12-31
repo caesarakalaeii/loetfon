@@ -13,7 +13,13 @@ Everything else is SMD and comes assembled.
 Pins are keyed by symbol pin name (all pins of that name) or number; None marks
 a no-connect. Two-pin parts list their nets as (pin 1, pin 2).
 """
+import os
 from dataclasses import dataclass, field
+
+# "kit": the board for the workshop. "mx": a longer one with hot-swap sockets for MX keyboard switches, for the team.
+# Same circuit, same library; the generated files go to pcb/ and pcb/mx/.
+MX = {"kit": False, "mx": True}[os.environ.get("VARIANT", "kit")]
+NAME, FOLDER = ("phone-mx", "mx") if MX else ("phone", ".")
 
 SHEETS = [("smd", "Assembled by JLCPCB (SMD)"), ("kit", "Soldered by the kids (THT)")]
 NOTES = {}
@@ -124,9 +130,11 @@ C("C9", "100nF", "VSYS")
 flag("VBUS", "VSYS", "GND")
 
 # --------------------------------------------------------------- the kids' part
+KEY_KIT, KEY_MX = "Button_Switch_THT:SW_PUSH_6mm", "custom:SW_Hotswap_MX"
 sheet("kit", "Every key has its own GPIO with the internal pull-up, so one bad joint only costs one key.",
+      "Each socket has two pads on the back; the MX switch plugs in from the front." if MX else
       "A key's two legs per side are connected inside it: it works from two good joints on.")
-SW = ("Switch:SW_Push", "Button_Switch_THT:SW_PUSH_6mm")
+SW = ("Switch:SW_Push", KEY_MX if MX else KEY_KIT)
 add("J2", "Connector_Generic:Conn_01x02", "Connector_Wire:SolderWire-0.5sqmm_1x02_P4.6mm_D0.9mm_OD2.1mm", "3x AA",
     ("BAT_IN", "GND"), Step="1")
 add("SW15", "Switch:SW_SPDT", "custom:SW_Slide_SS12D00", "SS12D00", {"2": "VBAT", "1": "BAT_IN", "3": None}, Step="1")

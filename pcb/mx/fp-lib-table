@@ -1,0 +1,4 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "phone") (type "KiCad") (uri "${KIPRJMOD}/../phone.pretty") (options "") (descr "built by build_lib.py"))
+)
