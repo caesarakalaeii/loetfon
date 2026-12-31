@@ -14,7 +14,9 @@ entworfen und geprüft (ERC, DRC), aber noch nie gebaut worden.
 
 - `sip-test.yaml`: SIP-Testfirmware für die Controller-Platine aus
   [rgb-badge](https://github.com/caesarakalaeii/rgb-badge)
-- `components/voip_stack/`: SIP-Stack v2026.12.2 (MIT), G.722 durch G.711 A-law ersetzt
+- `sip-sim.yaml`, `sim/`: dieselbe Firmware in QEMU mit eigenem SIP-Server, mit Tests
+- `components/voip_stack/`: SIP-Stack v2026.12.2 (MIT), G.722 durch G.711 A-law ersetzt,
+  Anmeldung wartet auf das Netz und versucht es mindestens alle 2 Minuten neu
 - `pcb/`: Platine für das Set, in `pcb/mx/` der Prototyp fürs Team
 
 ## SIP-Test
@@ -73,6 +75,39 @@ ein Paket. Offen: lange Gespräche, Wechsel zwischen Access Points, viele Gerät
 
 Eventphone reicht Codecs durch: Mit G.722 lehnte es den Anruf bei einem Telefon
 ohne G.722 ab (`488`). `40C3-open` geht nicht, ESPHome kann kein OWE.
+
+## Simulation
+
+Die Firmware aus `sip-test.yaml` läuft auch ohne Platine: in Espressifs QEMU für
+den ESP32-S3, zusammen mit einem Asterisk als SIP-Server. Braucht nur Docker.
+
+```sh
+sim/run test            # baut die Firmware, dann alle Tests, etwa 10 Minuten
+sim/run test -k busy    # nur manche, Argumente wie bei pytest
+sim/run phone           # Telefon starten und bedienen, "help" zeigt die Befehle
+```
+
+Logs und Ton landen in `sim/out/`. `speaker.pcm` ist, was aus dem Lautsprecher
+käme (16 Bit, mono, 16 kHz).
+
+SIP-Stack, FreeRTOS, lwIP und Automationen sind die echten, übersetzt für den
+ESP32-S3. Ersetzt ist nur, was QEMU nicht kann:
+
+| Auf der Platine | In der Simulation |
+|---|---|
+| WLAN | Netzwerkkarte von QEMU. Paketverlust, Verzögerung und Ausfälle macht `tc`. |
+| I2S-Mikrofon, I2S-Lautsprecher | `sim/components/i2s_audio`: hört 440 Hz, spielt in eine Datei |
+| Pins der Tasten | `sim/components/sim_board`: gesetzt über die serielle Konsole |
+
+Die Tests (`sim/tests/`) prüfen Anrufe in beide Richtungen mit Ton, abgelehnte
+und unbeantwortete Anrufe, kaputte SIP-Pakete, wildes Tastendrücken, Speicher
+über 20 Anrufe, Paketverlust, Netz- und Serverausfall, leere Batterien und ob das
+Telefon danach wieder erreichbar ist.
+Nach jedem Test darf das Telefon nicht abgestürzt sein.
+
+Nicht prüfbar: WLAN und Roaming, I2S, Stromverbrauch und feine Tonaussetzer. Der
+simulierte Prozessor ist knapp schnell genug, auf einem beschäftigten Rechner
+gehen einzelne Pakete verloren.
 
 ## Platine
 

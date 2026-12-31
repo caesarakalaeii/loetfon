@@ -1,0 +1,50 @@
+# The phone from sip-test.yaml for QEMU, see "Simulation" in README.md. Run: sim/run test
+#
+# Everything above the hardware is the real thing. Only these differ:
+#   Wi-Fi       -> QEMU's network card, QEMU has no Wi-Fi
+#   I2S audio   -> sim/components/i2s_audio: the microphone hears 440 Hz, the speaker plays into a file
+#   button pins -> sim/components/sim_board: set from the serial console
+
+packages:
+  phone: !include sip-test.yaml
+
+esphome:
+  name: sip-sim  # its own build directory
+
+wifi: !remove
+
+ethernet:
+  type: OPENETH
+
+logger:
+  hardware_uart: UART0
+
+external_components:
+  - source: {type: local, path: sim/components}
+    components: [i2s_audio, sim_board]
+
+sim_board:
+  id: board
+  on_dial:
+    - voip_stack.start_call_on_line:
+        id: phone
+        line: eventphone
+        target: !lambda return target;
+
+binary_sensor:
+  - id: !extend button_1
+    pin: {sim_board: board}
+  - id: !extend button_2
+    pin: {sim_board: board}
+  - id: !extend button_3
+    pin: {sim_board: board}
+
+interval:
+  - id: !remove call_report  # reads the Wi-Fi signal
+  - id: sim_call_report
+    interval: 10s
+    then:
+      - if:
+          condition: voip_stack.is_in_call
+          then:
+            - voip_stack.dump_diagnostics: phone

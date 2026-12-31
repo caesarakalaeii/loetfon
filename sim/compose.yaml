@@ -1,0 +1,31 @@
+# Started by sim/run. Asterisk shares the phone's network, so nothing is reachable from outside.
+services:
+  lab:
+    build: .
+    image: loetfon-sim-lab
+    init: true
+    cap_add: [NET_ADMIN, SYS_NICE]
+    devices: [/dev/net/tun]
+    volumes:
+      - ./tests:/tests:ro
+      - ./asterisk:/asterisk:ro
+      - ${FIRMWARE:-/dev/null}:/firmware.bin:ro
+      - rec:/rec
+      - accounts:/accounts
+  asterisk:
+    build: asterisk
+    image: loetfon-sim-asterisk
+    init: true
+    network_mode: service:lab
+    volumes:
+      - ./asterisk/pjsip.conf:/etc/asterisk/pjsip.conf:ro
+      - ./asterisk/extensions.conf:/etc/asterisk/extensions.conf:ro
+      - ./asterisk/manager.conf:/etc/asterisk/manager.conf:ro
+      - ./asterisk/rtp.conf:/etc/asterisk/rtp.conf:ro
+      - ./asterisk/modules.conf:/etc/asterisk/modules.conf:ro
+      - ./asterisk/indications.conf:/etc/asterisk/indications.conf:ro
+      - rec:/rec
+      - accounts:/accounts
+volumes:
+  rec:
+  accounts:
