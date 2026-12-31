@@ -9,8 +9,8 @@
 
 namespace esphome::i2s_audio {
 
-/// Plays in real time, like the DMA of the real driver, and writes what would be heard to UART1
-/// as 16 bit mono PCM at 16 kHz. QEMU saves that to a file.
+/// Plays in real time, like the DMA of the real driver, and appends what would be heard to
+/// speaker.pcm on the host, as 16 bit mono PCM at 16 kHz.
 class SimSpeaker : public speaker::Speaker, public Component {
  public:
   void setup() override;
@@ -25,6 +25,7 @@ class SimSpeaker : public speaker::Speaker, public Component {
   static void task(void *param);
 
   std::unique_ptr<ring_buffer::RingBuffer> buffer_;
+  int file_{-1};
   std::atomic<bool> wanted_{false};
   std::atomic<uint32_t> underruns_{0};
 };

@@ -2,7 +2,6 @@
 
 #include <cstring>
 
-#include <driver/uart.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -18,17 +17,25 @@ static constexpr size_t FRAMES = 16 * PERIOD_MS;
 static constexpr size_t BUFFER_BYTES = 16000 * 2 / 2;  // 500 ms, the default of the real driver
 static constexpr uint32_t TIMEOUT_MS = 500;            // also the default
 
+/// A system call of the host, needs QEMU's -semihosting. The numbers are those of target/xtensa/xtensa-semi.c.
+/// It is one step for a whole buffer. A UART takes one per byte, which costs the emulated CPU too much time.
+static int host_call(int number, int arg1, int arg2, int arg3) {
+  register int a2 asm("a2") = number;
+  register int a3 asm("a3") = arg1;
+  register int a4 asm("a4") = arg2;
+  register int a5 asm("a5") = arg3;
+  asm volatile("simcall" : "+r"(a2), "+r"(a3) : "r"(a4), "r"(a5) : "memory");
+  return a2;
+}
+static constexpr int HOST_WRITE = 4;
+static constexpr int HOST_OPEN = 5;
+static constexpr int HOST_WRONLY_APPEND_CREATE = 0x1 | 0x8 | 0x200;
+
 void SimSpeaker::setup() {
-  uart_config_t config{};
-  config.baud_rate = 2000000;
-  config.data_bits = UART_DATA_8_BITS;
-  config.parity = UART_PARITY_DISABLE;
-  config.stop_bits = UART_STOP_BITS_1;
-  config.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
-  config.source_clk = UART_SCLK_DEFAULT;
+  static const char NAME[] = "speaker.pcm";
+  this->file_ = host_call(HOST_OPEN, (int) NAME, HOST_WRONLY_APPEND_CREATE, 0644);
   this->buffer_ = ring_buffer::RingBuffer::create(BUFFER_BYTES);
-  if (this->buffer_ == nullptr || uart_param_config(UART_NUM_1, &config) != ESP_OK ||
-      uart_driver_install(UART_NUM_1, 256, 8192, 0, nullptr, 0) != ESP_OK ||
+  if (this->file_ < 0 || this->buffer_ == nullptr ||
       xTaskCreate(SimSpeaker::task, "sim_speaker", 4096, this, 19, nullptr) != pdPASS)
     this->mark_failed();
 }
@@ -82,9 +89,11 @@ void SimSpeaker::task(void *param) {
       playing = true;
     }
     const float volume = self->mute_state_ ? 0.0f : self->volume_;
-    for (auto &sample : pcm)
-      sample = (int16_t) (sample * volume);
-    uart_write_bytes(UART_NUM_1, pcm, sizeof(pcm));
+    if (volume != 1.0f) {
+      for (auto &sample : pcm)
+        sample = (int16_t) (sample * volume);
+    }
+    host_call(HOST_WRITE, self->file_, (int) pcm, sizeof(pcm));
     if (got > 0)
       self->audio_output_callback_.call(got / sizeof(pcm[0]), esp_timer_get_time());
   }

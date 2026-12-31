@@ -39,11 +39,10 @@ class Phone:
         self.echo = False
         self.changed = threading.Condition()
         self.process = None
-        self.boots = 0
+        self.speaker = self.dir / "speaker.pcm"
+        self.speaker.touch()
 
     def power_on(self):
-        self.boots += 1
-        self.speaker = self.dir / f"speaker{self.boots}.pcm"
         self.monitor_path = self.dir / "monitor.sock"
         self.monitor_path.unlink(missing_ok=True)
         # fmt: off
@@ -53,9 +52,9 @@ class Phone:
             "-global", "driver=ssi_psram,property=is_octal,value=true",
             "-drive", f"file={self.flash},if=mtd,format=raw",
             "-nic", "tap,model=open_eth,id=net,ifname=tap0,script=no,downscript=no",
-            "-serial", "stdio", "-serial", f"file:{self.speaker}",
+            "-serial", "stdio", "-semihosting",  # for speaker.pcm
             "-monitor", f"unix:{self.monitor_path},server=on,wait=off",
-        ], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        ], cwd=self.dir, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         # fmt: on
         threading.Thread(target=self._read, args=(self.process,), daemon=True).start()
 
@@ -128,11 +127,18 @@ class Phone:
 
     def counters(self):
         """The numbers of dump_diagnostics, which button 3 writes to the log."""
-        time.sleep(1.1)  # it ignores a second request within a second
-        since = self.mark()
-        self.press(3)
-        self.expect(r"END v=1", since)
-        text = "\n".join(self.lines[since:])
+        # The phone also writes them by itself every 10 s, and ignores a request within a second of
+        # the last one. So press until a report begins, and read that one from its beginning.
+        for _ in range(5):
+            since = self.mark()
+            self.press(3)
+            time.sleep(1.1)
+            begin = next((i for i in range(since, self.mark()) if "BEGIN v=1" in self.lines[i]), None)
+            if begin is not None:
+                break
+        assert begin is not None, "button 3 does nothing"
+        self.expect(r"END v=1", begin)
+        text = "\n".join(self.lines[begin:])
         return {key: int(value) for key, value in re.findall(r"(\w+)=(\d+)\b", text)}
 
     def heap(self):
