@@ -15,7 +15,8 @@ entworfen und geprüft (ERC, DRC), aber noch nie gebaut worden.
 - `sip-test.yaml`: SIP-Testfirmware für die Controller-Platine aus
   [rgb-badge](https://github.com/caesarakalaeii/rgb-badge)
 - `sip-sim.yaml`, `sim/`: dieselbe Firmware in QEMU mit eigenem SIP-Server, mit Tests
-- `components/voip_stack/`: SIP-Stack v2026.12.2 (MIT), G.722 durch G.711 A-law ersetzt
+- `components/voip_stack/`: SIP-Stack v2026.12.2 (MIT), G.722 durch G.711 A-law ersetzt,
+  Anmeldung wartet auf das Netz und versucht es mindestens alle 2 Minuten neu
 - `pcb/`: Platine für das Set, in `pcb/mx/` der Prototyp fürs Team
 
 ## SIP-Test
@@ -81,12 +82,12 @@ Die Firmware aus `sip-test.yaml` läuft auch ohne Platine: in Espressifs QEMU f�
 den ESP32-S3, zusammen mit einem Asterisk als SIP-Server. Braucht nur Docker.
 
 ```sh
-sim/run test            # baut die Firmware, dann alle Tests, etwa 7 Minuten
+sim/run test            # baut die Firmware, dann alle Tests, etwa 10 Minuten
 sim/run test -k busy    # nur manche, Argumente wie bei pytest
 sim/run phone           # Telefon starten und bedienen, "help" zeigt die Befehle
 ```
 
-Logs und Ton landen in `sim/out/`. `speaker*.pcm` ist, was aus dem Lautsprecher
+Logs und Ton landen in `sim/out/`. `speaker.pcm` ist, was aus dem Lautsprecher
 käme (16 Bit, mono, 16 kHz).
 
 SIP-Stack, FreeRTOS, lwIP und Automationen sind die echten, übersetzt für den
@@ -100,19 +101,13 @@ ESP32-S3. Ersetzt ist nur, was QEMU nicht kann:
 
 Die Tests (`sim/tests/`) prüfen Anrufe in beide Richtungen mit Ton, abgelehnte
 und unbeantwortete Anrufe, kaputte SIP-Pakete, wildes Tastendrücken, Speicher
-über 20 Anrufe, Paketverlust, Netz- und Serverausfall und leere Batterien.
+über 20 Anrufe, Paketverlust, Netz- und Serverausfall, leere Batterien und ob das
+Telefon danach wieder erreichbar ist.
 Nach jedem Test darf das Telefon nicht abgestürzt sein.
 
 Nicht prüfbar: WLAN und Roaming, I2S, Stromverbrauch und feine Tonaussetzer. Der
 simulierte Prozessor ist knapp schnell genug, auf einem beschäftigten Rechner
 gehen einzelne Pakete verloren.
-
-Bekannte Fehler der Firmware, in den Tests als `xfail` markiert:
-
-- Nach dem Einschalten meldet sich das Telefon erst etwa 30 s später an. Die
-  DNS-Abfrage läuft los, bevor das Netz da ist, und zählt als Fehlversuch.
-- Vergisst der Server die Anmeldung, zum Beispiel bei einem Neustart, ist das
-  Telefon bis zu 48 Minuten nicht erreichbar.
 
 ## Platine
 

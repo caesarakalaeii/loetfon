@@ -499,7 +499,8 @@ void SipRegistration::retry_(size_t i, uint16_t status, uint32_t now, uint32_t d
   a.auth_attempts = 0;
   a.proxy_auth_attempts = 0;
   a.failures = std::min<uint8_t>(a.failures + 1, 6);
-  a.next_ms = now + (delay_ms ? delay_ms : std::min<uint32_t>(30000U << (a.failures - 1), 900000));
+  // loetfon: at most 2 minutes, was 15. The phone cannot be called until the retry.
+  a.next_ms = now + (delay_ms ? delay_ms : std::min<uint32_t>(30000U << (a.failures - 1), 120000));
   a.scheduled = a.desired || !a.retiring_contact.empty();
   this->state_(i, a.desired ? RegistrationState::RETRY : RegistrationState::DISABLED, status);
 }
@@ -508,6 +509,16 @@ bool SipRegistration::begin_(size_t i, uint32_t now) {
   const auto& c = a.config;
   if (this->hooks_.send == nullptr || this->hooks_.resolve == nullptr || this->hooks_.local_ip == nullptr)
     return false;
+  const auto no_ip = [](const std::string& ip) { return ip.empty() || ip == "0.0.0.0"; };
+  // Lines can start before the interface has IPv4. Recheck the local address on
+  // the worker's timer without consuming a SIP retry. loetfon: this comes before
+  // the DNS query, which fails without a network and would cost a 30 s retry.
+  if (a.desired && a.cseq == 0 && a.failures == 0 &&
+      no_ip(this->hooks_.local_ip(this->hooks_.context, a.target_ip))) {
+    a.next_ms = now + 1000;
+    a.scheduled = true;
+    return false;
+  }
   if (a.target_ip == 0) {
     a.target_ip = this->hooks_.resolve(this->hooks_.context, i, c.proxy.empty() ? c.registrar : c.proxy);
     a.target_port = c.proxy.empty() ? c.port : c.proxy_port;
@@ -523,14 +534,7 @@ bool SipRegistration::begin_(size_t i, uint32_t now) {
     return false;
   }
   const std::string local_ip = this->hooks_.local_ip(this->hooks_.context, a.target_ip);
-  if (local_ip.empty() || local_ip == "0.0.0.0") {
-    // Restored lines can start before the interface has IPv4. Recheck the
-    // local address on the worker's timer without consuming a SIP retry.
-    if (a.desired && a.cseq == 0 && a.failures == 0) {
-      a.next_ms = now + 1000;
-      a.scheduled = true;
-      return false;
-    }
+  if (no_ip(local_ip)) {
     this->retry_(i, 503, now);
     return false;
   }

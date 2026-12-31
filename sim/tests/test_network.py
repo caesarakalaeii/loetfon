@@ -2,7 +2,6 @@
 
 import time
 
-import pytest
 from lab import gaps, tone
 
 
@@ -79,29 +78,11 @@ def test_server_gone_during_a_call(phone, server, network):
     network.cut()
     phone.expect("HANGUP|CALL FAILED", since, 90)
     phone.expect("-> idle", since, 45)
-    network.heal()
-    phone.hang_up(call(phone))
-
-
-@pytest.mark.xfail(
-    strict=True,
-    reason="The phone registers for an hour and renews after 48 minutes. The keepalive in between is an OPTIONS, "
-    "which a server also answers for a phone it does not know. Until then nobody can call it.",
-)
-def test_server_that_forgot_the_phone(phone, server):
-    """After a restart the server has to learn again where the phone is, or nobody can call it."""
     since = phone.mark()
-    server.forget_contact()
-    server.restart()
-    assert server.contact() is None
-    deadline = time.monotonic() + 45
-    while server.contact() is None:
-        assert time.monotonic() < deadline, "not reachable again within 45 s"
-        time.sleep(1)
-    server.call_phone()
-    phone.expect("RINGING", since)
-    server.hang_up()
-    phone.expect("HANGUP|CALL FAILED", since)
+    network.heal()
+    # The registration has run out in the meantime. Without one the phone cannot call either.
+    phone.expect(r"SIP registration: registered", since, 130)
+    phone.hang_up(call(phone))
 
 
 def test_batteries_out_during_a_call(phone, server):

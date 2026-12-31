@@ -13,11 +13,6 @@ def test_registers_with_its_address(phone, server):
     assert "@10.77.0." in server.contact()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="With a host name as registrar the first DNS query fails before the network is up. That counts as a "
-    "failed registration, and the phone waits 30 s. SipRegistration::begin_ only waits for an address after DNS.",
-)
 def test_registers_soon_after_it_has_an_address(phone):
     address = next(i for i, line in enumerate(phone.lines) if "IP Address: 10.77.0." in line)
     registered = next(i for i, line in enumerate(phone.lines) if "registered (200)" in line)

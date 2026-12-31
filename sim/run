@@ -1,7 +1,7 @@
 #!/bin/sh
 # The phone's firmware in QEMU, with its own Asterisk. Needs only Docker.
 #   sim/run build           compile sip-sim.yaml
-#   sim/run test            compile and run all tests, one lab per test file
+#   sim/run test            compile and run all tests, up to three labs at once
 #   sim/run test <args>     the same in one lab, args go to pytest (-k busy, -x, ...)
 #   sim/run phone           compile, boot the phone and talk to it
 # Every lab has its own network and server. Logs and audio: sim/out/
@@ -31,14 +31,10 @@ fi
 export SIM_BUILT=1
 
 if [ "$mode" = test ] && [ $# -eq 0 ]; then
-  pids=
-  for file in tests/test_*.py; do
-    name=$(basename "$file" .py)
-    ./run test -rxX "/tests/$name.py" >"out/$name.log" 2>&1 &
-    pids="$pids $!"
-  done
+  # Three at once: each needs more than a core, and too slow a phone loses packets. The longest first.
   status=0
-  for pid in $pids; do wait "$pid" || status=1; done
+  printf '%s\n' registration network errors calls |
+    xargs -P 3 -I NAME sh -c './run test -rxX /tests/test_NAME.py >out/test_NAME.log 2>&1' || status=1
   for file in tests/test_*.py; do
     echo "=== $file"
     if [ $status -eq 0 ]; then tail -n 4 "out/$(basename "$file" .py).log"; else cat "out/$(basename "$file" .py).log"; fi

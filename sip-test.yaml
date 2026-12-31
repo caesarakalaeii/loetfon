@@ -89,6 +89,9 @@ voip_stack:
         registrar: !env_var SIP_SERVER
         username: !env_var SIP_USER
         password: !env_var SIP_PASSWORD
+        # Renewed after about 95 s. A server that has lost the registration cannot reach the phone
+        # until then, and the phone does not notice: with the default of an hour that was 48 minutes.
+        expires: 120
   on_registration_state:
     - logger.log:
         format: "SIP registration: %s (%d)"
